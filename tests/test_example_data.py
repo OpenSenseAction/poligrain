@@ -1,8 +1,11 @@
 import tempfile
+import urllib.error
+import urllib.request
 from pathlib import Path
 
 import numpy as np
 import numpy.testing as npt
+import pytest
 import xarray as xr
 
 import poligrain as plg
@@ -216,3 +219,52 @@ def test_load_openmesh():
         ds_cmls.close()
         ds_pws.close()
         ds_asos.close()
+
+
+@pytest.mark.parametrize(
+    "failure",
+    [
+        urllib.error.HTTPError("https://example.org", 503, "Busy", {}, None),
+        urllib.error.URLError(TimeoutError()),
+        TimeoutError(),
+    ],
+)
+def test_retry_download(monkeypatch, tmp_path, failure):
+    attempts = []
+    delays = []
+    headers = {}
+
+    def retrieve(url, target):
+        attempts.append(url)
+        target.write_bytes(b"partial")
+        if len(attempts) == 1:
+            raise failure
+        target.write_bytes(b"complete")
+        return target, headers
+
+    monkeypatch.setattr(urllib.request, "urlretrieve", retrieve)
+    monkeypatch.setattr(plg.example_data.time, "sleep", delays.append)
+    url = "https://example.org/data.nc"
+    result = plg.example_data.download_data_file(url, tmp_path)
+    assert result == (tmp_path / "data.nc", headers)
+    assert result[0].read_bytes() == b"complete"
+    assert plg.example_data.download_data_file(url, tmp_path) is None
+    assert attempts == [url, url]
+    assert delays == [1]
+
+
+@pytest.mark.parametrize(("status", "delays"), [(404, []), (503, [1, 2])])
+def test_download_failure_does_not_cache(monkeypatch, tmp_path, status, delays):
+    waits = []
+
+    def retrieve(url, target):
+        target.write_bytes(b"partial")
+        raise urllib.error.HTTPError(url, status, "Failure", {}, None)
+
+    monkeypatch.setattr(urllib.request, "urlretrieve", retrieve)
+    monkeypatch.setattr(plg.example_data.time, "sleep", waits.append)
+    with pytest.raises(urllib.error.HTTPError) as caught:
+        plg.example_data.download_data_file("https://example.org/data.nc", tmp_path)
+    assert caught.value.code == status
+    assert waits == delays
+    assert not list(tmp_path.iterdir())
