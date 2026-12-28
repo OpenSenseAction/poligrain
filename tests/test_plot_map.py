@@ -501,3 +501,43 @@ def test_plot_cmls_dataarray_accessor_with_ne_features():
     assert isinstance(lines, LineCollection)
     ds_cmls.close()
     plt.close("all")
+
+
+@pytest.mark.parametrize(
+    ("vmin", "vmax", "expected"),
+    [(None, None, (1, 9)), (0, None, (0, 9)), (None, 12, (1, 12))],
+)
+def test_plot_plg_shared_limits(vmin, vmax, expected):
+    grid = xr.DataArray(
+        [[3, 4], [np.nan, 5]], coords={"y_grid": [0, 1], "x_grid": [0, 1]}
+    )
+    lines = xr.DataArray(
+        [1, 2],
+        dims="cml_id",
+        coords={
+            "site_0_x": ("cml_id", [0, 1]),
+            "site_0_y": ("cml_id", [0, 0]),
+            "site_1_x": ("cml_id", [1, 0]),
+            "site_1_y": ("cml_id", [1, 1]),
+        },
+    )
+    points = xr.DataArray(
+        [8, 9], dims="id", coords={"x": ("id", [0, 1]), "y": ("id", [1, 0])}
+    )
+    fig, ax = plt.subplots()
+    try:
+        plg.plot_map.plot_plg(
+            da_grid=grid,
+            da_cmls=lines,
+            da_gauges=points,
+            vmin=vmin,
+            vmax=vmax,
+            ax=ax,
+            use_lon_lat=False,
+            add_colorbar=False,
+        )
+        assert len(ax.collections) == 3
+        for artist in ax.collections:
+            assert artist.get_clim() == expected
+    finally:
+        plt.close(fig)
