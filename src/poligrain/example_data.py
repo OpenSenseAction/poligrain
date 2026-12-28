@@ -8,8 +8,11 @@ the functions here need to be added.
 
 """
 
-import urllib
+import time
+import urllib.error
+import urllib.request
 from pathlib import Path
+from tempfile import TemporaryDirectory
 
 import xarray as xr
 
@@ -19,6 +22,8 @@ VERSION = "main"
 
 def download_data_file(url, local_path=".", local_file_name=None, print_output=False):
     """Download a file from an URL.
+
+    Retry timeouts and HTTP 503 responses twice. Cache only complete downloads.
 
     Parameters
     ----------
@@ -57,10 +62,33 @@ def download_data_file(url, local_path=".", local_file_name=None, print_output=F
         print(f"Downloading {url}")  # noqa: T201
         print(f"to {local_path}/{local_file_name}")  # noqa: T201
 
-    request_return_meassage = urllib.request.urlretrieve(
-        url, Path(local_path) / local_file_name
-    )
-    return request_return_meassage  # noqa: RET504
+    destination = Path(local_path) / local_file_name
+    # Keep incomplete transfers out of the cache, even on the final attempt.
+    with TemporaryDirectory(dir=destination.parent) as directory:
+        temporary = Path(directory) / "download"
+        delays = iter((1, 2))
+        while True:
+            try:
+                _, headers = urllib.request.urlretrieve(url, temporary)
+            except (TimeoutError, urllib.error.URLError) as error:
+                delay = next(delays, None)
+                if delay is None or not _transient_download_error(error):
+                    raise
+                if isinstance(error, urllib.error.HTTPError):
+                    error.close()
+                time.sleep(delay)
+            else:
+                temporary.replace(destination)
+                return destination, headers
+
+
+def _transient_download_error(error):
+    """Identify service unavailability and direct or wrapped timeouts."""
+    if isinstance(error, urllib.error.HTTPError):
+        return error.code == 503
+    if isinstance(error, urllib.error.URLError):
+        return isinstance(error.reason, TimeoutError)
+    return isinstance(error, TimeoutError)
 
 
 def load_openmrg(data_dir=".", subset="8d"):

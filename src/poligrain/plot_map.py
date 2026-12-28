@@ -450,10 +450,10 @@ def plot_plg(
         passed as xr.Dataset only the locations will be plotted.
     vmin : float, optional
         vmin for all three data sources, by default None. If set to None
-        it will be derived individually for each data source when plotting.
+        it is derived from all supplied DataArrays, ignoring missing values.
     vmax : float, optional
         vmax for all three data sources, by default None. If set to None
-        it will be derived individually for each data source when plotting.
+        it is derived from all supplied DataArrays, ignoring missing values.
     cmap : str, optional
         cmap for all three data sources, by default "turbo"
     alpha : float, optional
@@ -540,6 +540,20 @@ def plot_plg(
         point_x_name = "x"
         point_y_name = "y"
         data_crs = None
+
+    # Datasets carry locations only. Reduce each array separately so that
+    # unrelated grid, line and point dimensions never need to be aligned.
+    arrays = [
+        data
+        for data in (da_grid, da_cmls, da_gauges)
+        if isinstance(data, xr.DataArray) and data.size
+    ]
+    if arrays and vmin is None:
+        minima = [float(data.min(skipna=True)) for data in arrays]
+        vmin = min((value for value in minima if np.isfinite(value)), default=None)
+    if arrays and vmax is None:
+        maxima = [float(data.max(skipna=True)) for data in arrays]
+        vmax = max((value for value in maxima if np.isfinite(value)), default=None)
 
     plotted_objects_for_cmap = []
     if da_grid is not None:
