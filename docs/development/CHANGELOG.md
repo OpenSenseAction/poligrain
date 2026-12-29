@@ -4,6 +4,9 @@
 
 ### New features
 
+- Allow omitting `n_closest` in `get_closest_points_to_point` to return one
+  slot per candidate point, subject to the existing distance limit.
+
 ### Bug fixes
 
 ### Maintenance
