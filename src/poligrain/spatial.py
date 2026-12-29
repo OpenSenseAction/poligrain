@@ -97,7 +97,7 @@ def get_closest_points_to_point(
     ds_points: xr.DataArray | xr.Dataset,
     ds_points_neighbors: xr.DataArray | xr.Dataset,
     max_distance: float,
-    n_closest: int,
+    n_closest: int | None = None,
     id_var_points="id",
     id_var_neighbors="id",
 ) -> xr.Dataset:
@@ -119,8 +119,12 @@ def get_closest_points_to_point(
         The allowed distance of neighbors has to be smaller than `max_distance`.
         The unites are the units used for the projected coordinates `x` and
         `y` in the two datasets.
-    n_closest : int
-        The maximum number of nearest neighbors to be returned.
+    n_closest : int, optional
+        Maximum number of nearest neighbors to return. By default, reserve one
+        slot per point in `ds_points_neighbors`, even for points outside
+        `max_distance`. For large datasets, set a smaller `n_closest` to limit
+        memory use: the output size grows with the product of the two point
+        counts.
     id_var_points : str
         Name of the ID variable in `ds_points`, and of the ID variable in the output
         dataset. Default is "id".
@@ -144,7 +148,7 @@ def get_closest_points_to_point(
     )
     distances, ixs = tree_neighbors.query(
         list(zip(x.values, y.values, strict=False)),
-        k=n_closest,
+        k=tree_neighbors.n if n_closest is None else n_closest,
         distance_upper_bound=max_distance,
     )
     # Note that we need to transpose to have the extended dimension, which

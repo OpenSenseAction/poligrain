@@ -734,6 +734,27 @@ def test_project_point_coordinates():
     assert list(y.id.data) == ["g1", "g2", "g3"]
 
 
+def test_get_closest_points_to_point_default_count():
+    points = ds_gauge.sel(id="g1")
+    neighbors = ds_gauge.rename(id="station")
+    result = plg.spatial.get_closest_points_to_point(
+        points, neighbors, max_distance=1.1, id_var_neighbors="station"
+    )
+    assert result.distance.shape == (1, 3)
+    np.testing.assert_allclose(result.distance, [[0.0, 1.0, np.inf]])
+    assert result.neighbor_id.data[0, :2].tolist() == ["g1", "g2"]
+    assert pd.isna(result.neighbor_id.data[0, 2])
+
+
+def test_get_closest_points_to_point_default_single_neighbor():
+    neighbor = ds_gauge.sel(id="g2")
+    result = plg.spatial.get_closest_points_to_point(ds_gauge, neighbor, max_distance=2)
+    expected = plg.spatial.get_closest_points_to_point(
+        ds_gauge, neighbor, max_distance=2, n_closest=1
+    )
+    xr.testing.assert_identical(result, expected)
+
+
 def test_get_closest_points_to_point():
     closest_neighbors = plg.spatial.get_closest_points_to_point(
         ds_points=ds_gauge.sel(id=["g2", "g3"]),
